@@ -12,8 +12,22 @@
 <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
   <div class="me-auto">
     <h1 class="h3 mb-0">Painel de serviços</h1>
-    <p class="text-body-secondary mb-0">{{ total }} carro{{ total|pluralize }} em andamento</p>
+    <p class="text-body-secondary mb-0">
+      {% if busca %}{{ total }} carro{{ total|pluralize }} em andamento com a placa “{{ busca }}”{% else %}{{ total }} carro{{ total|pluralize }} em andamento{% endif %}
+    </p>
   </div>
+  <form method="get" action="{% url 'oficina:painel' %}" class="busca-placa d-flex flex-wrap align-items-end gap-2" role="search">
+    <div>
+      <label for="busca-placa" class="form-label mb-1">Buscar por placa</label>
+      <input type="search" id="busca-placa" name="placa" class="form-control" value="{{ busca_digitada }}"
+             placeholder="Ex.: AB123CD" maxlength="20" autocomplete="off" aria-describedby="ajuda-busca">
+      <div id="ajuda-busca" class="visually-hidden">Pode digitar só uma parte da placa.</div>
+    </div>
+    <button type="submit" class="btn btn-marca"><i class="bi bi-search me-1" aria-hidden="true"></i>Buscar</button>
+    {% if busca or busca_invalida %}
+      <a href="{% url 'oficina:painel' %}" class="btn btn-outline-secondary"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Limpar</a>
+    {% endif %}
+  </form>
   <div class="legenda-alertas d-flex flex-wrap gap-2 align-items-center">
     <span class="fw-semibold">Legenda:</span>
     <span class="selo selo-perto"><i class="bi bi-clock-fill" aria-hidden="true"></i>Perto do prazo</span>
@@ -21,6 +35,19 @@
   </div>
 </div>
 
+{% if busca_invalida %}
+  <div class="alert alert-danger d-flex gap-2 align-items-center" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-5" aria-hidden="true"></i>
+    <div>Placa inválida para busca: use apenas letras e números.</div>
+  </div>
+{% elif busca and not total and not entregues %}
+  <div class="alert alert-info d-flex gap-2 align-items-center" role="status">
+    <i class="bi bi-info-circle-fill fs-5" aria-hidden="true"></i>
+    <div>Nenhuma ordem encontrada com a placa “{{ busca }}”.</div>
+  </div>
+{% endif %}
+
+{% if not busca or total %}
 <div class="row g-3 row-cols-1 row-cols-md-3 row-cols-xl-5">
   {% for coluna in colunas %}
     <section class="col" aria-labelledby="etapa-{{ coluna.etapa.pk }}">
@@ -62,6 +89,13 @@
                 {% endif %}
               </button>
             </form>
+            {% if ordem.link_whatsapp %}
+              <a href="{{ ordem.link_whatsapp }}" target="_blank" rel="noopener noreferrer"
+                 class="btn btn-outline-success w-100 mt-2"
+                 aria-label="Enviar mensagem no WhatsApp para {{ ordem.veiculo.cliente.nome }} (abre em nova aba)">
+                <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>WhatsApp
+              </a>
+            {% endif %}
             {% if ordem.pode_desfazer %}
               <form method="post" action="{% url 'oficina:desfazer_avanco' ordem.pk %}" class="m-0 mt-2">
                 {% csrf_token %}
@@ -73,11 +107,44 @@
           </article>
         {% empty %}
           <div class="text-body-secondary small p-3 border rounded bg-white">
-            <i class="bi bi-inbox me-1" aria-hidden="true"></i>Nenhum carro nesta etapa.
+            <i class="bi bi-inbox me-1" aria-hidden="true"></i>{% if busca %}Nenhum carro desta busca nesta etapa.{% else %}Nenhum carro nesta etapa.{% endif %}
           </div>
         {% endfor %}
       </div>
     </section>
   {% endfor %}
 </div>
+{% endif %}
+
+{% if entregues %}
+  <section class="{% if total %}mt-4{% endif %}" aria-labelledby="titulo-entregues">
+    <h2 id="titulo-entregues" class="h5">Ordens já entregues com a placa “{{ busca }}”</h2>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle bg-white border">
+        <thead>
+          <tr><th scope="col">Placa</th><th scope="col">Carro</th><th scope="col">Cliente</th><th scope="col">Serviço</th><th scope="col">Entregue em</th><th scope="col"><span class="visually-hidden">Contato</span></th></tr>
+        </thead>
+        <tbody>
+          {% for ordem in entregues %}
+            <tr>
+              <td><span class="placa">{{ ordem.veiculo.placa }}</span></td>
+              <td>{{ ordem.veiculo.marca }} {{ ordem.veiculo.modelo }}</td>
+              <td>{{ ordem.veiculo.cliente.nome }}</td>
+              <td>{{ ordem.descricao_servico|truncatechars:50 }}</td>
+              <td>{{ ordem.data_entrega|date:"d/m/Y" }}</td>
+              <td class="text-end">
+                {% if ordem.link_whatsapp %}
+                  <a href="{{ ordem.link_whatsapp }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm"
+                     aria-label="Enviar mensagem no WhatsApp para {{ ordem.veiculo.cliente.nome }} (abre em nova aba)">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                  </a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
 {% endblock %}

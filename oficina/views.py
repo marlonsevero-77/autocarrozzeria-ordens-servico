@@ -13,12 +13,25 @@ from .models import Etapa, OrdemServico, normalizar_placa
 
 @login_required
 def painel(request):
-    """RF04 – painel com as ordens em andamento, organizadas por etapa."""
+    """RF04 – painel com as ordens em andamento, organizadas por etapa.
+
+    Com ?placa=..., filtra o painel pela placa e lista também as ordens já entregues.
+    """
     ordens = (
         OrdemServico.objects.filter(status=OrdemServico.Status.EM_ANDAMENTO)
         .select_related("veiculo__cliente", "etapa_atual")
         .order_by("prazo_estimado", "id")
     )
+    busca = normalizar_placa(request.GET.get("placa", ""))[:10]
+    busca_invalida = bool(busca) and not busca.isalnum()
+    entregues = []
+    if busca and not busca_invalida:
+        ordens = ordens.filter(veiculo__placa__icontains=busca)
+        entregues = list(
+            OrdemServico.objects.filter(status=OrdemServico.Status.ENTREGUE, veiculo__placa__icontains=busca)
+            .select_related("veiculo__cliente")
+            .order_by("-data_entrega", "-id")[:20]
+        )
     etapas = list(Etapa.objects.filter(ativa=True).order_by("sequencia"))
     por_etapa = {etapa.pk: [] for etapa in etapas}
     for ordem in ordens:
@@ -37,6 +50,10 @@ def painel(request):
         "colunas": colunas,
         "total": sum(len(c["ordens"]) for c in colunas),
         "ultima_atualizada": ultima_atualizada,
+        "busca": busca if not busca_invalida else "",
+        "busca_digitada": request.GET.get("placa", "")[:20],
+        "busca_invalida": busca_invalida,
+        "entregues": entregues,
     }
     return render(request, "oficina/painel.html", contexto)
 
