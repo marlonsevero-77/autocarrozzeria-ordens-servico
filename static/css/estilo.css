@@ -155,3 +155,8 @@ a:focus-visible {
 
 /* Botão de mostrar senha com a mesma altura do campo (área de toque mínima de 44 px) */
 .btn-mostrar-senha { min-width: 52px; }
+
+/* Busca por placa no painel */
+.busca-placa .form-control { min-width: 200px; text-transform: uppercase; }
+.busca-placa .form-control::placeholder { text-transform: none; }
+.table .btn-sm { min-height: 44px; min-width: 44px; }

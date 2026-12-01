@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from urllib.parse import quote
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -11,6 +12,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 PADRAO_PLACA = re.compile(r"^[A-Z0-9]{1,10}$")
+# Código do país usado quando o telefone do cliente é salvo sem ele (oficina na Itália).
+CODIGO_PAIS_PADRAO = "39"
 DIAS_ALERTA_PRAZO = 2
 LIMITE_DESCRICAO = 500
 
@@ -63,6 +66,21 @@ class Cliente(models.Model):
 
     def __str__(self) -> str:
         return self.nome
+
+    @property
+    def telefone_whatsapp(self) -> str:
+        """Telefone no formato internacional usado pelo WhatsApp (só dígitos).
+
+        Aceita "+39 333 123 4567", "0039 333..." ou "333 1234567" (assume o código
+        do país padrão). Retorna vazio se o número não parecer válido.
+        """
+        bruto = (self.telefone or "").strip()
+        digitos = re.sub(r"\D", "", bruto)
+        if bruto.startswith("00"):
+            digitos = digitos[2:]
+        elif not bruto.startswith("+") and len(digitos) <= 10:
+            digitos = CODIGO_PAIS_PADRAO + digitos
+        return digitos if 8 <= len(digitos) <= 15 else ""
 
 
 class Veiculo(models.Model):
@@ -141,6 +159,21 @@ class OrdemServico(models.Model):
 
     def __str__(self) -> str:
         return f"Ordem #{self.pk} – {self.veiculo}"
+
+    @property
+    def link_whatsapp(self) -> str:
+        """Link do WhatsApp com uma mensagem inicial para o cliente (melhoria pós-entrega).
+
+        A mensagem é só um ponto de partida: a pessoa revisa e completa antes de enviar.
+        """
+        numero = self.veiculo.cliente.telefone_whatsapp
+        if not numero:
+            return ""
+        mensagem = (
+            f"Buongiorno {self.veiculo.cliente.nome}, la contattiamo dalla AutoCarrozzeria Di Girolamo "
+            f"riguardo alla sua {self.veiculo.marca} {self.veiculo.modelo} (targa {self.veiculo.placa})."
+        )
+        return f"https://wa.me/{numero}?text={quote(mensagem)}"
 
     @property
     def entregue(self) -> bool:
